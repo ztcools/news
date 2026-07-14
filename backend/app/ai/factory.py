@@ -26,4 +26,13 @@ def get_provider() -> LLMProvider:
         logger.warning("OpenAI provider 尚未实现，回退 mock")
         return MockProvider()
 
+    if provider == "zhipu":
+        try:
+            from app.ai.provider.zhipu import ZhipuProvider
+
+            return ZhipuProvider()
+        except Exception as exc:
+            logger.warning("Zhipu provider 初始化失败，回退 mock：%s", exc)
+            return MockProvider()
+
     return MockProvider()

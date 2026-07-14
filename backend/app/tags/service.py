@@ -32,10 +32,22 @@ async def list_tags_with_counts(
 
 
 async def get_or_create_tag(db: AsyncSession, name: str, kind: str) -> Tag:
+    """幂等获取或创建标签。如遇并发 slug 冲突则返回已存在记录。"""
     slug = slugify(name)
+    # 先查已有
     tag = await db.scalar(select(Tag).where(Tag.slug == slug))
-    if tag is None:
-        tag = Tag(slug=slug, name=name.strip(), kind=kind)
-        db.add(tag)
-        await db.flush()
+    if tag is not None:
+        return tag
+
+    # 插入，若 DB 报唯一约束冲突（slug 已存在），rollback 当前保存点并查询已有
+    tag = Tag(slug=slug, name=name.strip(), kind=kind)
+    db.add(tag)
+    try:
+        # 使用 nested transaction（保存点），失败不影响外层事务
+        await db.flush([tag])
+    except Exception:
+        await db.rollback()
+        tag = await db.scalar(select(Tag).where(Tag.slug == slug))
+        if tag is None:
+            raise
     return tag

@@ -40,3 +40,12 @@ class AnalysisResult(BaseModel):
     recommendation_score: int = Field(ge=0, le=100)
     importance: int = Field(ge=0, le=100)
     tags: list[TagSuggestion] = Field(default_factory=list)
+
+    # 中文翻译字段
+    title_cn: str = ""
+    one_liner_cn: str = ""
+    summary_cn: str = ""
+    why_matters_cn: str = ""
+    impact_cn: str = ""
+    audience_cn: str = ""
+    future_trend_cn: str = ""

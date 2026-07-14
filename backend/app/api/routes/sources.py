@@ -5,10 +5,11 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import AsyncSessionLocal, get_db
+from app.models.event import Event, EventStatus
 from app.models.source import Source
 from app.workers.pipeline import run_pipeline
 
@@ -40,3 +41,26 @@ async def refresh():
     """手动触发一次完整管道（抓取→聚合→分析）。用于联调与冷启动。"""
     result = await run_pipeline()
     return {"status": "ok", "result": result}
+
+
+@router.post("/reanalyze")
+async def reanalyze():
+    """重置所有已分析事件为待分析状态，然后触发完整管道重新分析。
+    用于切换 LLM provider 后回填新的分析字段（如双语翻译）。
+    """
+    async with AsyncSessionLocal() as db:
+        stmt = (
+            update(Event)
+            .where(Event.status == EventStatus.ANALYZED)
+            .values(status=EventStatus.PENDING_ANALYSIS)
+        )
+        result = await db.execute(stmt)
+        await db.commit()
+        reset_count = result.rowcount
+
+    pipeline_result = await run_pipeline(analyze_limit=30)
+    return {
+        "status": "ok",
+        "reset_count": reset_count,
+        "pipeline": pipeline_result,
+    }

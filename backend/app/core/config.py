@@ -22,12 +22,15 @@ class Settings(BaseSettings):
     redis_url: str = Field(default="redis://localhost:6379/0")
 
     # ---- LLM ----
-    # mock | anthropic | openai
+    # mock | anthropic | openai | zhipu
     llm_provider: str = Field(default="mock")
     anthropic_api_key: str = Field(default="")
     anthropic_model: str = Field(default="claude-opus-4-8")
     openai_api_key: str = Field(default="")
     openai_model: str = Field(default="gpt-4o")
+    zhipu_api_key: str = Field(default="")
+    zhipu_model: str = Field(default="glm-4-flash")
+    zhipu_api_base: str = Field(default="https://open.bigmodel.cn/api/paas/v4")
 
     # ---- 数据源凭证 ----
     github_token: str = Field(default="")

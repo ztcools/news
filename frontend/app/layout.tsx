@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { LanguageProvider } from "@/contexts/LanguageProvider";
 
 export const metadata: Metadata = {
   title: "AI Intelligence · 全球 AI 情报平台",
@@ -17,9 +18,11 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body className="min-h-screen antialiased">
-        <Header />
-        <main className="mx-auto max-w-content px-5">{children}</main>
-        <Footer />
+        <LanguageProvider>
+          <Header />
+          <main className="mx-auto max-w-content px-5">{children}</main>
+          <Footer />
+        </LanguageProvider>
       </body>
     </html>
   );

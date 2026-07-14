@@ -1,8 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import type { EventSummary } from "@/lib/types";
 import { ImportanceDots } from "./ui";
+import { useLanguage } from "@/contexts/LanguageProvider";
 
 export function TrendingList({ events }: { events: EventSummary[] }) {
+  const { locale } = useLanguage();
+
   return (
     <ol className="divide-y hairline overflow-hidden rounded-xl border hairline bg-white">
       {events.map((event, i) => (
@@ -16,7 +21,7 @@ export function TrendingList({ events }: { events: EventSummary[] }) {
             </span>
             <div className="min-w-0 flex-1">
               <h3 className="truncate text-sm font-medium text-ink group-hover:text-brand-700">
-                {event.title}
+                {locale === "zh" && event.title_cn ? event.title_cn : event.title}
               </h3>
               <div className="mt-1 flex items-center gap-2 text-xs text-ink-faint">
                 {event.entities[0] && <span>{event.entities[0]}</span>}

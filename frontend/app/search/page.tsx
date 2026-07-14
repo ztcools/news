@@ -1,17 +1,36 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState, Suspense } from "react";
 import { api } from "@/lib/api";
+import type { EventSummary } from "@/lib/types";
 import { EventCard } from "@/components/EventCard";
 import { EmptyState } from "@/components/EmptyState";
+import { useLanguage } from "@/contexts/LanguageProvider";
+import { t } from "@/lib/i18n";
 
-export const dynamic = "force-dynamic";
+function SearchContent() {
+  const { locale } = useLanguage();
+  const searchParams = useSearchParams();
+  const query = String(searchParams.get("q") ?? "").trim();
+  const [events, setEvents] = useState<EventSummary[]>([]);
+  const [loading, setLoading] = useState(false);
 
-export default async function SearchPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string }>;
-}) {
-  const { q } = await searchParams;
-  const query = (q ?? "").trim();
-  const events = query ? await api.search(query) : [];
+  useEffect(() => {
+    if (!query) {
+      setEvents([]);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    api.search(query).then((data) => {
+      if (!cancelled) {
+        setEvents(data);
+        setLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [query]);
 
   return (
     <div className="py-8">
@@ -21,19 +40,21 @@ export default async function SearchPage({
           name="q"
           defaultValue={query}
           autoFocus
-          placeholder="搜索事件、公司、技术…"
+          placeholder={t("search.placeholder", locale)}
           className="w-full rounded-xl border hairline bg-white px-4 py-3 text-[15px] outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
         />
       </form>
 
       {!query ? (
-        <EmptyState message="输入关键词开始搜索。" />
+        <EmptyState message={t("search.empty", locale)} />
+      ) : loading ? (
+        <EmptyState message={locale === "zh" ? "搜索中…" : "Searching…"} />
       ) : events.length === 0 ? (
-        <EmptyState message={`没有找到与「${query}」相关的事件。`} />
+        <EmptyState message={t("search.no_results", locale, { q: query })} />
       ) : (
         <>
           <p className="mb-5 text-sm text-ink-faint">
-            找到 {events.length} 个与「{query}」相关的事件
+            {t("search.results", locale, { n: events.length, q: query })}
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {events.map((e) => (
@@ -43,5 +64,13 @@ export default async function SearchPage({
         </>
       )}
     </div>
+  );
+}
+
+export default function SearchPage() {
+  return (
+    <Suspense fallback={<EmptyState message="Searching…" />}>
+      <SearchContent />
+    </Suspense>
   );
 }

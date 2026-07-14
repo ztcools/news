@@ -85,20 +85,36 @@ class MockProvider(LLMProvider):
             one_liner=one_liner[:280],
             summary=summary[:1200],
             why_matters=(
-                f"来自 {entity_str} 的动态，属官方/一手来源（可信层级 {best_tier}），"
-                f"共 {source_count} 个来源印证。开发者可据此评估其对现有技术选型的影响。"
+                f"Update from {entity_str}, from official/primary source (tier {best_tier}), "
+                f"corroborated by {source_count} source(s). Developers should assess impact on tech stack."
             ),
             impact=(
                 _first_sentences(primary_text, 3)
-                or f"{entity_str} 的此次更新可能影响相关生态与集成方式。"
+                or f"{entity_str} update may affect related ecosystem and integration approaches."
             ),
-            audience=self._audience(payload),
+            audience=self._audience_en(payload),
             future_trend=(
-                f"持续关注 {entity_str} 的后续发布与生态跟进，判断是否形成趋势。"
+                f"Follow {entity_str} subsequent releases and ecosystem response to determine if this becomes a trend."
             ),
             recommendation_score=recommendation,
             importance=importance,
             tags=tags,
+            # 中文版本
+            title_cn=payload.title,
+            one_liner_cn=one_liner[:280],
+            summary_cn=summary[:1200],
+            why_matters_cn=(
+                f"来自 {entity_str} 的动态，属官方/一手来源（可信层级 {best_tier}），"
+                f"共 {source_count} 个来源印证。开发者可据此评估其对现有技术选型的影响。"
+            ),
+            impact_cn=(
+                _first_sentences(primary_text, 3)
+                or f"{entity_str} 的此次更新可能影响相关生态与集成方式。"
+            ),
+            audience_cn=self._audience_cn(payload),
+            future_trend_cn=(
+                f"持续关注 {entity_str} 的后续发布与生态跟进，判断是否形成趋势。"
+            ),
         )
 
     def _extract_tags(self, payload: AnalysisInput) -> list[TagSuggestion]:
@@ -123,7 +139,16 @@ class MockProvider(LLMProvider):
 
         return tags
 
-    def _audience(self, payload: AnalysisInput) -> str:
+    def _audience_en(self, payload: AnalysisInput) -> str:
+        text = payload.title.lower()
+        roles = ["AI Developer", "Software Engineer"]
+        if any(k in text for k in ("sdk", "api", "release", "library")):
+            roles.append("Independent Developer")
+        if any(k in text for k in ("agent", "mcp", "coding")):
+            roles.append("AI Application Developer")
+        return ", ".join(dict.fromkeys(roles))
+
+    def _audience_cn(self, payload: AnalysisInput) -> str:
         text = payload.title.lower()
         roles = ["AI 开发者", "软件工程师"]
         if any(k in text for k in ("sdk", "api", "release", "library")):

@@ -1,16 +1,13 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { TagWithCount } from "@/lib/types";
 import { SectionHeading } from "@/components/ui";
 import { EmptyState } from "@/components/EmptyState";
-
-export const dynamic = "force-dynamic";
-
-const KIND_META: { kind: string; title: string; subtitle: string }[] = [
-  { kind: "company", title: "公司", subtitle: "按厂商与团队浏览" },
-  { kind: "technology", title: "技术", subtitle: "LLM / Agent / MCP 等方向" },
-  { kind: "topic", title: "主题", subtitle: "开源 / Infra / 工具等主题" },
-];
+import { useLanguage } from "@/contexts/LanguageProvider";
+import { t } from "@/lib/i18n";
 
 function TagGroup({ tags }: { tags: TagWithCount[] }) {
   return (
@@ -31,23 +28,34 @@ function TagGroup({ tags }: { tags: TagWithCount[] }) {
   );
 }
 
-export default async function TagsPage() {
-  const tags = await api.tags();
+export default function TagsPage() {
+  const { locale } = useLanguage();
+  const [tags, setTags] = useState<TagWithCount[]>([]);
+
+  useEffect(() => {
+    api.tags().then(setTags);
+  }, []);
+
+  const kindMeta: { kind: string; titleKey: string; subKey: string }[] = [
+    { kind: "company", titleKey: "tags.company", subKey: "tags.company.sub" },
+    { kind: "technology", titleKey: "tags.tech", subKey: "tags.tech.sub" },
+    { kind: "topic", titleKey: "tags.topic", subKey: "tags.topic.sub" },
+  ];
 
   return (
     <div className="py-8">
-      <SectionHeading title="分类浏览" subtitle="按公司、技术与主题探索事件" />
+      <SectionHeading title={t("tags.title", locale)} subtitle={t("tags.subtitle", locale)} />
       {tags.length === 0 ? (
-        <EmptyState message="暂无标签。" />
+        <EmptyState message={t("empty.tags", locale)} />
       ) : (
         <div className="space-y-10">
-          {KIND_META.map(({ kind, title, subtitle }) => {
+          {kindMeta.map(({ kind, titleKey, subKey }) => {
             const group = tags.filter((t) => t.kind === kind);
             if (group.length === 0) return null;
             return (
               <section key={kind}>
-                <h2 className="mb-1 text-base font-semibold">{title}</h2>
-                <p className="mb-3 text-sm text-ink-faint">{subtitle}</p>
+                <h2 className="mb-1 text-base font-semibold">{t(titleKey, locale)}</h2>
+                <p className="mb-3 text-sm text-ink-faint">{t(subKey, locale)}</p>
                 <TagGroup tags={group} />
               </section>
             );

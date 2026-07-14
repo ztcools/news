@@ -1,10 +1,15 @@
+"use client";
+
 import Link from "next/link";
 import type { EventSummary } from "@/lib/types";
 import { relativeTime } from "@/lib/format";
 import { EntityBadge, ImportanceDots, TagPill } from "./ui";
+import { useLanguage } from "@/contexts/LanguageProvider";
 
 /** 标准事件卡片，用于 Latest 网格与列表。 */
 export function EventCard({ event }: { event: EventSummary }) {
+  const { locale } = useLanguage();
+
   return (
     <Link
       href={`/events/${event.slug}`}
@@ -20,12 +25,12 @@ export function EventCard({ event }: { event: EventSummary }) {
       </div>
 
       <h3 className="text-[15px] font-semibold leading-snug tracking-tight text-ink group-hover:text-brand-700">
-        {event.title}
+        {locale === "zh" && event.title_cn ? event.title_cn : event.title}
       </h3>
 
       {event.one_liner && (
         <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-ink-muted">
-          {event.one_liner}
+          {locale === "zh" && event.one_liner_cn ? event.one_liner_cn : event.one_liner}
         </p>
       )}
 
@@ -43,6 +48,8 @@ export function EventCard({ event }: { event: EventSummary }) {
 
 /** 今日精选大卡片，信息更完整。 */
 export function FeaturedCard({ event }: { event: EventSummary }) {
+  const { locale } = useLanguage();
+
   return (
     <Link
       href={`/events/${event.slug}`}
@@ -59,12 +66,12 @@ export function FeaturedCard({ event }: { event: EventSummary }) {
       </div>
 
       <h3 className="text-lg font-semibold leading-snug tracking-tight text-ink group-hover:text-brand-700">
-        {event.title}
+        {locale === "zh" && event.title_cn ? event.title_cn : event.title}
       </h3>
 
       {event.one_liner && (
         <p className="mt-2 line-clamp-3 text-[15px] leading-relaxed text-ink-muted">
-          {event.one_liner}
+          {locale === "zh" && event.one_liner_cn ? event.one_liner_cn : event.one_liner}
         </p>
       )}
 

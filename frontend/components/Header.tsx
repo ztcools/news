@@ -1,6 +1,13 @@
+"use client";
+
 import Link from "next/link";
+import { useLanguage } from "@/contexts/LanguageProvider";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { t } from "@/lib/i18n";
 
 export function Header() {
+  const { locale } = useLanguage();
+
   return (
     <header className="sticky top-0 z-20 border-b hairline bg-white/85 backdrop-blur">
       <div className="mx-auto flex max-w-content items-center gap-6 px-5 py-3.5">
@@ -15,27 +22,30 @@ export function Header() {
 
         <nav className="hidden items-center gap-5 text-sm text-ink-muted sm:flex">
           <Link href="/#today" className="hover:text-ink">
-            今日
+            {t("nav.today", locale)}
           </Link>
           <Link href="/#trending" className="hover:text-ink">
-            热门
+            {t("nav.trending", locale)}
           </Link>
           <Link href="/#latest" className="hover:text-ink">
-            最新
+            {t("nav.latest", locale)}
           </Link>
           <Link href="/tags" className="hover:text-ink">
-            分类
+            {t("nav.tags", locale)}
           </Link>
         </nav>
 
-        <form action="/search" className="ml-auto w-full max-w-xs" role="search">
-          <input
-            type="search"
-            name="q"
-            placeholder="搜索事件、公司、技术…"
-            className="w-full rounded-lg border hairline bg-neutral-50 px-3 py-1.5 text-sm outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-100"
-          />
-        </form>
+        <div className="ml-auto flex items-center gap-2">
+          <form action="/search" className="w-full max-w-xs" role="search">
+            <input
+              type="search"
+              name="q"
+              placeholder={t("search.placeholder", locale)}
+              className="w-full rounded-lg border hairline bg-neutral-50 px-3 py-1.5 text-sm outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-100"
+            />
+          </form>
+          <LanguageSwitcher />
+        </div>
       </div>
     </header>
   );

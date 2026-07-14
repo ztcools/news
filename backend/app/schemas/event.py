@@ -30,7 +30,9 @@ class EventSummaryOut(BaseModel):
 
     slug: str
     title: str
+    title_cn: str | None = None
     one_liner: str | None = None
+    one_liner_cn: str | None = None
     entities: list[str] = []
     recommendation_score: int
     importance: int
@@ -47,12 +49,19 @@ class EventDetailOut(BaseModel):
 
     slug: str
     title: str
+    title_cn: str | None = None
     one_liner: str | None = None
+    one_liner_cn: str | None = None
     summary: str | None = None
+    summary_cn: str | None = None
     why_matters: str | None = None
+    why_matters_cn: str | None = None
     impact: str | None = None
+    impact_cn: str | None = None
     audience: str | None = None
+    audience_cn: str | None = None
     future_trend: str | None = None
+    future_trend_cn: str | None = None
     recommendation_score: int
     importance: int
     heat_score: float

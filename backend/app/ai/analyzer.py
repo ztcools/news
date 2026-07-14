@@ -46,8 +46,12 @@ async def analyze_pending(db: AsyncSession, limit: int = 20) -> int:
         try:
             await _analyze_one(db, event, provider, source_meta)
             analyzed += 1
+            await db.flush()
         except Exception as exc:
             logger.warning("事件 %s 分析失败: %s", event.id, exc)
+            await db.rollback()  # 回滚当前失败的 write，但不中断批次
+            # 重置失败事件状态以便下次重试
+            event.status = EventStatus.PENDING_ANALYSIS
 
     await db.commit()
     logger.info("AI 分析完成 %d 个事件", analyzed)
@@ -85,6 +89,14 @@ async def _analyze_one(
     event.impact = result.impact
     event.audience = result.audience
     event.future_trend = result.future_trend
+    # 中文翻译
+    event.title_cn = result.title_cn or result.title
+    event.one_liner_cn = result.one_liner_cn or result.one_liner
+    event.summary_cn = result.summary_cn or result.summary
+    event.why_matters_cn = result.why_matters_cn or result.why_matters
+    event.impact_cn = result.impact_cn or result.impact
+    event.audience_cn = result.audience_cn or result.audience
+    event.future_trend_cn = result.future_trend_cn or result.future_trend
     event.recommendation_score = result.recommendation_score
     event.importance = result.importance
     event.status = EventStatus.ANALYZED

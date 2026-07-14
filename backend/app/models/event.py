@@ -53,13 +53,22 @@ class Event(TimestampMixin, Base):
     # 参与聚类的实体（公司 / 产品），如 ["Anthropic", "Claude"]
     entities: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
 
-    # ---- AI 分析字段 ----
+    # ---- AI 分析字段（英文/原文）----
     one_liner: Mapped[str | None] = mapped_column(Text, nullable=True)  # 一句话总结
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)  # 详细总结
     why_matters: Mapped[str | None] = mapped_column(Text, nullable=True)  # 为什么重要
     impact: Mapped[str | None] = mapped_column(Text, nullable=True)  # 影响分析
     audience: Mapped[str | None] = mapped_column(Text, nullable=True)  # 适合哪些人关注
     future_trend: Mapped[str | None] = mapped_column(Text, nullable=True)  # 未来趋势
+
+    # ---- AI 分析字段（中文翻译）----
+    title_cn: Mapped[str | None] = mapped_column(Text, nullable=True)
+    one_liner_cn: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_cn: Mapped[str | None] = mapped_column(Text, nullable=True)
+    why_matters_cn: Mapped[str | None] = mapped_column(Text, nullable=True)
+    impact_cn: Mapped[str | None] = mapped_column(Text, nullable=True)
+    audience_cn: Mapped[str | None] = mapped_column(Text, nullable=True)
+    future_trend_cn: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # 推荐指数 / 重要程度（0-100，便于排序）
     recommendation_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
