@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #ffffff;
+  --bg-subtle: #fafbfa;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: theme("colors.ink.DEFAULT");
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 阅读优先：正文行高与段间距 */
+.prose-reading p {
+  line-height: 1.75;
+}
+
+/* 细分隔线 */
+.hairline {
+  border-color: rgba(0, 0, 0, 0.06);
+}
