@@ -31,9 +31,10 @@ class EventSummaryOut(BaseModel):
     slug: str
     title: str
     title_cn: str | None = None
-    one_liner: str | None = None
-    one_liner_cn: str | None = None
     entities: list[str] = []
+    content: str | None = None
+    content_cn: str | None = None
+    images: list[str] = []
     recommendation_score: int
     importance: int
     heat_score: float
@@ -43,25 +44,12 @@ class EventSummaryOut(BaseModel):
 
 
 class EventDetailOut(BaseModel):
-    """详情页用的完整事件。"""
-
-    model_config = ConfigDict(from_attributes=True)
-
     slug: str
     title: str
     title_cn: str | None = None
-    one_liner: str | None = None
-    one_liner_cn: str | None = None
-    summary: str | None = None
-    summary_cn: str | None = None
-    why_matters: str | None = None
-    why_matters_cn: str | None = None
-    impact: str | None = None
-    impact_cn: str | None = None
-    audience: str | None = None
-    audience_cn: str | None = None
-    future_trend: str | None = None
-    future_trend_cn: str | None = None
+    content: str | None = None
+    content_cn: str | None = None
+    images: list[str] = []
     recommendation_score: int
     importance: int
     heat_score: float

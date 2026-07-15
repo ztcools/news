@@ -24,21 +24,17 @@ function setCookie(name: string, value: string) {
   document.cookie = `${name}=${encodeURIComponent(value)};path=/;max-age=31536000;SameSite=Lax`;
 }
 
-function getInitialLocale(): Locale {
-  const cookie = getCookie("lang");
-  if (cookie === "en" || cookie === "zh") return cookie;
-  return "zh";
-}
-
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(getInitialLocale);
+  const [locale, setLocaleState] = useState<Locale>("zh");
 
-  // ensure cookie is set on first load
   useEffect(() => {
-    if (!getCookie("lang")) {
-      setCookie("lang", locale);
+    const cookie = getCookie("lang");
+    if (cookie === "en") {
+      setLocaleState("en");
+    } else if (!cookie) {
+      setCookie("lang", "zh");
     }
-  }, [locale]);
+  }, []);
 
   const setLocale = useCallback((next: Locale) => {
     setCookie("lang", next);

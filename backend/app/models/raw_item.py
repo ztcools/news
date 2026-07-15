@@ -46,6 +46,9 @@ class RawItem(TimestampMixin, Base):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # 从 RSS 提取的图片 URL 列表
+    images: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+
     # 正文内容哈希，用于跨源识别完全相同的转载
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
 

@@ -7,10 +7,10 @@ export function Footer() {
   const { locale } = useLanguage();
 
   return (
-    <footer className="mt-20 border-t hairline">
-      <div className="mx-auto max-w-content px-5 py-8 text-sm text-ink-faint">
-        <p>{t("footer.line1", locale)}</p>
-        <p className="mt-1">{t("footer.line2", locale)}</p>
+    <footer className="mt-24 border-t border-hairline bg-white">
+      <div className="mx-auto max-w-content px-5 py-8 text-center">
+        <p className="text-[13px] text-ink-muted">{t("footer.line1", locale)}</p>
+        <p className="mt-1.5 text-[12px] text-ink-faint">{t("footer.line2", locale)}</p>
       </div>
     </footer>
   );

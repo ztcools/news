@@ -17,10 +17,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-CN">
-      <body className="min-h-screen antialiased">
+      <body className="min-h-screen bg-surface antialiased">
         <LanguageProvider>
           <Header />
-          <main className="mx-auto max-w-content px-5">{children}</main>
+          <main className="mx-auto max-w-content px-4">{children}</main>
           <Footer />
         </LanguageProvider>
       </body>

@@ -4,8 +4,8 @@ import type { Tag } from "@/lib/types";
 export function TagPill({ tag }: { tag: Tag }) {
   return (
     <Link
-      href={`/tags/${tag.slug}`}
-      className="inline-flex items-center rounded-full border hairline bg-white px-2.5 py-0.5 text-xs text-ink-muted transition hover:border-brand-300 hover:text-brand-700"
+      href={`/search?q=${encodeURIComponent(tag.name)}`}
+      className="tag-pill tag-pill-outline"
     >
       {tag.name}
     </Link>
@@ -14,22 +14,21 @@ export function TagPill({ tag }: { tag: Tag }) {
 
 export function EntityBadge({ name }: { name: string }) {
   return (
-    <span className="inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+    <span className="entity-badge">
       {name}
     </span>
   );
 }
 
-/** 重要程度小圆点条（0-100 → 5 级） */
 export function ImportanceDots({ value }: { value: number }) {
   const level = Math.max(1, Math.min(5, Math.round(value / 20)));
   return (
-    <span className="inline-flex items-center gap-0.5" title={`重要程度 ${value}/100`}>
+    <span className="inline-flex items-center gap-1" title={`重要程度 ${value}/100`}>
       {Array.from({ length: 5 }).map((_, i) => (
         <span
           key={i}
-          className={`h-1.5 w-1.5 rounded-full ${
-            i < level ? "bg-brand-500" : "bg-neutral-200"
+          className={`h-1.5 w-1.5 rounded-full transition-all duration-300 ${
+            i < level ? "bg-brand-500 shadow-sm shadow-brand-500/30" : "bg-neutral-200"
           }`}
         />
       ))}
@@ -39,26 +38,50 @@ export function ImportanceDots({ value }: { value: number }) {
 
 export function ScoreBadge({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-col items-center rounded-lg border hairline px-3 py-2">
-      <span className="text-lg font-semibold text-brand-700">{value}</span>
-      <span className="text-[11px] text-ink-faint">{label}</span>
+    <div className="flex flex-col items-center rounded-lg border border-hairline bg-white px-3 py-2 transition hover:border-brand-200">
+      <span className="text-lg font-bold text-brand-600">{value}</span>
+      <span className="text-[10px] font-medium text-ink-faint uppercase tracking-wider">{label}</span>
     </div>
   );
 }
 
 export function SectionHeading({
-  id,
   title,
   subtitle,
 }: {
-  id?: string;
   title: string;
   subtitle?: string;
 }) {
   return (
-    <div id={id} className="mb-5 scroll-mt-20">
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-      {subtitle && <p className="mt-0.5 text-sm text-ink-faint">{subtitle}</p>}
+    <div className="mb-6">
+      <h2 className="text-lg font-bold tracking-tight text-ink">{title}</h2>
+      {subtitle && (
+        <p className="mt-1 text-[13px] text-ink-faint">{subtitle}</p>
+      )}
     </div>
+  );
+}
+
+const LOGOS: Record<string, { bg: string; text: string; icon: string }> = {
+  OpenAI: { bg: "bg-neutral-900", text: "text-white", icon: "O" },
+  Google: { bg: "bg-white border border-neutral-200", text: "text-[#4285F4]", icon: "G" },
+};
+
+export function CompanyLogo({ name, size }: { name: string; size?: "sm" | "md" }) {
+  const s = size === "sm" ? "h-5 w-5 text-[10px]" : "h-8 w-8 text-sm";
+  const logo = LOGOS[name] ?? { bg: "bg-neutral-200", text: "text-neutral-600", icon: name[0] ?? "?" };
+  return (
+    <span className={`inline-flex items-center justify-center rounded-lg font-extrabold ${s} ${logo.bg} ${logo.text}`}>
+      {logo.icon}
+    </span>
+  );
+}
+
+export function TierBadge({ tier }: { tier: number }) {
+  const label = tier === 1 ? "Official" : tier === 2 ? "Social" : tier === 3 ? "Community" : "Media";
+  return (
+    <span className="inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-brand-700">
+      {label}
+    </span>
   );
 }

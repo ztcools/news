@@ -15,9 +15,10 @@ def to_summary(event: Event) -> EventSummaryOut:
         slug=event.slug,
         title=event.title,
         title_cn=event.title_cn,
-        one_liner=event.one_liner,
-        one_liner_cn=event.one_liner_cn,
         entities=event.entities or [],
+        content=event.content,
+        content_cn=event.content_cn,
+        images=event.images or [],
         recommendation_score=event.recommendation_score,
         importance=event.importance,
         heat_score=event.heat_score,
@@ -28,7 +29,6 @@ def to_summary(event: Event) -> EventSummaryOut:
 
 
 def to_detail(event: Event, related: list[Event]) -> EventDetailOut:
-    # 来源按可信层级排序（官方在前）
     sources = sorted(
         (
             SourceRefOut(
@@ -45,18 +45,9 @@ def to_detail(event: Event, related: list[Event]) -> EventDetailOut:
         slug=event.slug,
         title=event.title,
         title_cn=event.title_cn,
-        one_liner=event.one_liner,
-        one_liner_cn=event.one_liner_cn,
-        summary=event.summary,
-        summary_cn=event.summary_cn,
-        why_matters=event.why_matters,
-        why_matters_cn=event.why_matters_cn,
-        impact=event.impact,
-        impact_cn=event.impact_cn,
-        audience=event.audience,
-        audience_cn=event.audience_cn,
-        future_trend=event.future_trend,
-        future_trend_cn=event.future_trend_cn,
+        content=event.content,
+        content_cn=event.content_cn,
+        images=event.images or [],
         recommendation_score=event.recommendation_score,
         importance=event.importance,
         heat_score=event.heat_score,

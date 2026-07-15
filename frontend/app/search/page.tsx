@@ -33,7 +33,7 @@ function SearchContent() {
   }, [query]);
 
   return (
-    <div className="py-8">
+    <div className="py-10">
       <form action="/search" role="search" className="mb-8">
         <input
           type="search"
@@ -41,7 +41,7 @@ function SearchContent() {
           defaultValue={query}
           autoFocus
           placeholder={t("search.placeholder", locale)}
-          className="w-full rounded-xl border hairline bg-white px-4 py-3 text-[15px] outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
+          className="search-input w-full py-3 text-[15px]"
         />
       </form>
 
@@ -53,7 +53,7 @@ function SearchContent() {
         <EmptyState message={t("search.no_results", locale, { q: query })} />
       ) : (
         <>
-          <p className="mb-5 text-sm text-ink-faint">
+          <p className="mb-6 text-[13px] text-ink-faint">
             {t("search.results", locale, { n: events.length, q: query })}
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

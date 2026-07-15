@@ -65,8 +65,8 @@ async def _create_event(
         title=title,
         primary_url=item.url,
         entities=entities,
-        one_liner=item.summary[:280] if item.summary else None,
-        summary=item.content[:1200] if item.content else (item.summary or ""),
+        content=item.content or item.summary,
+        images=item.images,
         recommendation_score=50,
         importance=(80 if source and source.tier == 1 else 50),
         heat_score=compute_heat(

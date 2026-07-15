@@ -119,5 +119,6 @@ def _to_raw_item(source: Source, item: NormalizedItem, now: datetime) -> RawItem
         content_hash=item.content_hash,
         published_at=item.published_at,
         fetched_at=now,
+        images=item.images,
         raw=item.raw,
     )

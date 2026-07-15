@@ -1,24 +1,31 @@
-import { cookies } from "next/headers";
+"use client";
+
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import type { EventSummary } from "@/lib/types";
 import { EventCard } from "@/components/EventCard";
-import { SectionHeading } from "@/components/ui";
+import { CompanyLogo } from "@/components/ui";
 import { EmptyState } from "@/components/EmptyState";
+import { useLanguage } from "@/contexts/LanguageProvider";
 import { t } from "@/lib/i18n";
 
-export const dynamic = "force-dynamic";
+export default function HomePage() {
+  const { locale } = useLanguage();
+  const [allEvents, setAllEvents] = useState<EventSummary[]>([]);
+  const [loading, setLoading] = useState(true);
 
-interface GroupedEvents {
-  entity: string;
-  events: Awaited<ReturnType<typeof api.latest>>;
-}
+  useEffect(() => {
+    api.latest(80).then((data) => {
+      setAllEvents(data);
+      setLoading(false);
+    });
+  }, []);
 
-export default async function HomePage() {
-  const cookieStore = await cookies();
-  const locale = (cookieStore.get("lang")?.value === "en" ? "en" : "zh") as "en" | "zh";
+  const featured = allEvents
+    .filter((e) => e.importance >= 80)
+    .sort((a, b) => b.heat_score - a.heat_score)
+    .slice(0, 6);
 
-  const allEvents = await api.latest(100);
-
-  // 按公司分组
   const groups: Record<string, typeof allEvents> = {};
   for (const e of allEvents) {
     const entity = e.entities[0] || "Other";
@@ -26,50 +33,60 @@ export default async function HomePage() {
     groups[entity].push(e);
   }
 
-  const groupList: GroupedEvents[] = Object.entries(groups).map(
-    ([entity, events]) => ({ entity, events })
-  );
+  const displayOrder = ["OpenAI", "Google"];
+  const displayGroups = displayOrder
+    .filter((name) => groups[name]?.length > 0)
+    .map((name) => ({ entity: name, events: groups[name] }));
 
-  // 排序：OpenAI 排第一，Anthropic 第二，Google 第三
-  const order: Record<string, number> = { OpenAI: 0, Anthropic: 1, Google: 2 };
-  groupList.sort(
-    (a, b) => (order[a.entity] ?? 99) - (order[b.entity] ?? 99)
-  );
+  if (loading) {
+    return (
+      <div className="py-16 text-center text-sm text-ink-faint">
+        {locale === "zh" ? "加载中…" : "Loading…"}
+      </div>
+    );
+  }
 
-  const empty = allEvents.length === 0;
+  if (allEvents.length === 0) {
+    return (
+      <div className="py-16">
+        <EmptyState message={t("empty.default", locale)} />
+      </div>
+    );
+  }
 
   return (
-    <div className="py-8">
-      {/* Hero */}
-      <section className="mb-10 max-w-2xl">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          {t("hero.title", locale)}
-        </h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">
-          {t("hero.subtitle", locale)}
-        </p>
-        <p className="mt-2 text-sm text-ink-faint">
-          {locale === "zh"
-            ? "聚焦 OpenAI / Anthropic / Google 三家公司的 AI 官方一手动态。"
-            : "Focusing on official AI updates from OpenAI, Anthropic, and Google."}
-        </p>
-      </section>
-
-      {empty && (
-        <EmptyState message={t("empty.default", locale)} />
+    <div>
+      {/* 精选 */}
+      {featured.length > 0 && (
+        <section id="featured" className="scroll-mt-14 border-b border-hairline bg-white py-8">
+          <div className="mb-5 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+            <h2 className="text-[15px] font-bold tracking-tight text-ink">
+              {t("section.featured", locale)}
+            </h2>
+            <span className="text-[12px] text-ink-faint">
+              {t("section.featured.sub", locale)}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {featured.map((e) => (
+              <EventCard key={e.slug} event={e} />
+            ))}
+          </div>
+        </section>
       )}
 
-      {groupList.map((group) => (
-        <section key={group.entity} className="mb-12">
-          <SectionHeading
-            title={group.entity}
-            subtitle={
-              locale === "zh"
-                ? `${group.events.length} 篇官方动态`
-                : `${group.events.length} official updates`
-            }
-          />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {/* 按公司分组 */}
+      {displayGroups.map((group) => (
+        <section key={group.entity} id={group.entity} className="scroll-mt-14 border-b border-hairline bg-white py-8">
+          <div className="mb-5 flex items-center gap-2.5">
+            <CompanyLogo name={group.entity} size="sm" />
+            <h2 className="text-[15px] font-bold tracking-tight text-ink">{group.entity}</h2>
+            <span className="text-[12px] text-ink-faint">
+              {group.events.length}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {group.events.map((e) => (
               <EventCard key={e.slug} event={e} />
             ))}
