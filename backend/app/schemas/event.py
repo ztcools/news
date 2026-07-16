@@ -35,6 +35,7 @@ class EventSummaryOut(BaseModel):
     content: str | None = None
     content_cn: str | None = None
     images: list[str] = []
+    videos: list[str] = []
     recommendation_score: int
     importance: int
     heat_score: float
@@ -50,6 +51,7 @@ class EventDetailOut(BaseModel):
     content: str | None = None
     content_cn: str | None = None
     images: list[str] = []
+    videos: list[str] = []
     recommendation_score: int
     importance: int
     heat_score: float

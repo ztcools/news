@@ -69,7 +69,7 @@ async def _analyze_one(
                 tier=source_meta.get(ri.source_id, ("未知源", 4))[1],
                 url=ri.url,
                 published_at=ri.published_at.isoformat() if ri.published_at else None,
-                text=(ri.content or ri.summary or ""),
+                text=((ri.content or ri.summary or "")[:2000]),
             )
             for ri in event.raw_items
         ],

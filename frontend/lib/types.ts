@@ -23,6 +23,7 @@ export interface EventSummary {
   content: string | null;
   content_cn: string | null;
   images: string[];
+  videos: string[];
   recommendation_score: number;
   importance: number;
   heat_score: number;

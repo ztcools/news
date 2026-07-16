@@ -58,6 +58,8 @@ class Event(TimestampMixin, Base):
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 从 RSS 提取的图片 URL 列表
     images: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # 视频 URL 列表 (mp4)
+    videos: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
 
     # ---- AI 分析字段（中文翻译）----
     title_cn: Mapped[str | None] = mapped_column(Text, nullable=True)

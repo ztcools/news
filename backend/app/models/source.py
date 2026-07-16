@@ -13,11 +13,12 @@ from app.models.mixins import TimestampMixin
 
 
 class SourceType:
-    """源类型（对应 sources/ 下的 fetcher 实现）。"""
-
     RSS = "rss"
     GITHUB_RELEASE = "github_release"
     GITHUB_REPO = "github_repo"
+    ANTHROPIC_RESEARCH = "anthropic_research"
+    NITTER = "nitter"
+    ANTHROPIC_RESEARCH = "anthropic_research"
 
 
 class SourceTier:

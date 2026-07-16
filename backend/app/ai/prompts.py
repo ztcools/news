@@ -28,7 +28,7 @@ _SCHEMA_HINT = {
 def build_user_prompt(payload: AnalysisInput) -> str:
     sources_text = ""
     for i, s in enumerate(payload.sources, 1):
-        sources_text += f"\n[来源 {i}] {s.name}\n内容:\n{s.text[:5000]}\n"
+        sources_text += f"\n[来源 {i}] {s.name}\n内容:\n{s.text[:1500]}\n"
 
     return (
         f"实体：{', '.join(payload.entities) or '未知'}\n"

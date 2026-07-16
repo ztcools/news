@@ -27,6 +27,7 @@ class NormalizedItem:
     author: str | None = None
     published_at: datetime | None = None
     images: list[str] = field(default_factory=list)
+    videos: list[str] = field(default_factory=list)
     raw: dict[str, Any] = field(default_factory=dict)
 
     @property

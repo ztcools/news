@@ -67,6 +67,7 @@ async def _create_event(
         entities=entities,
         content=item.content or item.summary,
         images=item.images,
+        videos=item.videos,
         recommendation_score=50,
         importance=(80 if source and source.tier == 1 else 50),
         heat_score=compute_heat(

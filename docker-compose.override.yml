@@ -1,5 +1,8 @@
 services:
   backend:
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     volumes:
       - ./backend:/app
     command: >
@@ -10,6 +13,9 @@ services:
   worker:
     volumes:
       - ./backend:/app
+    environment:
+      DATABASE_URL: postgresql+asyncpg://aiintel:aiintel@postgres:5432/aiintel
+      REDIS_URL: redis://redis:6379/0
     command: >
       sh -c "pip install -r requirements.txt -q &&
              python -m app.workers.scheduler"

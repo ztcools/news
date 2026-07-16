@@ -1,23 +1,25 @@
-"""种子数据源：OpenAI + Google 两家公司官方 AI 动态。"""
+"""种子数据源：OpenAI + Anthropic X 帖子。"""
 from __future__ import annotations
 
 from app.models.source import SourceTier, SourceType
 
 SEED_SOURCES: list[dict] = [
     {
-        "slug": "openai-blog",
-        "name": "OpenAI News",
-        "type": SourceType.RSS,
+        "slug": "openai-x",
+        "name": "OpenAI on X",
+        "type": SourceType.NITTER,
         "tier": SourceTier.OFFICIAL,
         "entity": "OpenAI",
-        "url": "https://openai.com/blog/rss.xml",
+        "url": "https://nitter.net/OpenAI/rss",
+        "config": {"username": "OpenAI"},
     },
     {
-        "slug": "google-ai-blog",
-        "name": "Google AI Blog",
-        "type": SourceType.RSS,
+        "slug": "anthropic-x",
+        "name": "Anthropic on X",
+        "type": SourceType.NITTER,
         "tier": SourceTier.OFFICIAL,
-        "entity": "Google",
-        "url": "https://blog.google/technology/ai/rss/",
+        "entity": "Anthropic",
+        "url": "https://nitter.net/AnthropicAI/rss",
+        "config": {"username": "AnthropicAI"},
     },
 ]

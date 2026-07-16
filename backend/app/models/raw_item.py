@@ -48,6 +48,8 @@ class RawItem(TimestampMixin, Base):
 
     # 从 RSS 提取的图片 URL 列表
     images: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # 视频 URL 列表
+    videos: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
 
     # 正文内容哈希，用于跨源识别完全相同的转载
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)

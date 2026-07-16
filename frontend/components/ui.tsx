@@ -64,7 +64,8 @@ export function SectionHeading({
 
 const LOGOS: Record<string, { bg: string; text: string; icon: string }> = {
   OpenAI: { bg: "bg-neutral-900", text: "text-white", icon: "O" },
-  Google: { bg: "bg-white border border-neutral-200", text: "text-[#4285F4]", icon: "G" },
+  Anthropic: { bg: "bg-[#F3F0E9]", text: "text-[#D7926A]", icon: "A" },
+  Claude: { bg: "bg-[#F3F0E9]", text: "text-[#D7926A]", icon: "C" },
 };
 
 export function CompanyLogo({ name, size }: { name: string; size?: "sm" | "md" }) {

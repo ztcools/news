@@ -5,8 +5,9 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import events, search, sources, tags
+from app.api.routes import events, media, search, sources, tags
 from app.core.config import settings
 
 logging.basicConfig(
@@ -32,6 +33,9 @@ app.include_router(events.router)
 app.include_router(tags.router)
 app.include_router(search.router)
 app.include_router(sources.router)
+app.include_router(media.router)
+
+app.mount("/static", StaticFiles(directory="/app/static"), name="static")
 
 
 @app.get("/health", tags=["meta"])
