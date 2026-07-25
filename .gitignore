@@ -31,3 +31,6 @@ yarn-error.log*
 *.log
 pgdata/
 redisdata/
+
+backend/static/videos/*.mp4
+backend/static/videos/
