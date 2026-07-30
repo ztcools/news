@@ -1,18 +1,43 @@
+# ---- Web 框架 ----
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# ---- 校验 / 配置 ----
 pydantic==2.10.4
 pydantic-settings==2.7.1
+email-validator==2.2.0
+
+# ---- 持久化 ----
 sqlalchemy[asyncio]==2.0.36
 asyncpg==0.30.0
 alembic==1.14.0
 greenlet==3.1.1
-httpx==0.28.1
-feedparser==6.0.11
-rapidfuzz==3.11.0
-python-dateutil==2.9.0.post0
+
+# ---- 缓存 / 限流 / 分布式锁 ----
 redis==5.2.1
-apscheduler==3.11.0
-tenacity==9.0.0
+
+# ---- 安全：JWT + 口令哈希 + API Key 对称加密 ----
+# 直接用 PyJWT / bcrypt，不引 passlib（已长期缺维护）
+PyJWT==2.10.1
+bcrypt==4.2.1
+cryptography==44.0.0
+
+# ---- 采集 ----
+httpx[http2]==0.28.1
+feedparser==6.0.11
 beautifulsoup4==4.12.3
 lxml==5.3.0
-anthropic==0.42.0
+rapidfuzz==3.11.0
+python-dateutil==2.9.0.post0
+tenacity==9.0.0
+
+# ---- 调度 ----
+apscheduler==3.11.0
+
+# ---- 图片代理（压缩 + 转 WebP，省带宽）----
+Pillow==11.1.0
+
+# 不装任何厂商 SDK：API Key 与 base_url 是运行期从数据库读取的（后台可配置），
+# 而 SDK 普遍假设「进程启动即从环境变量拿 key」，反而是负担。
+# 所有 LLM 调用走 app/llm/ 下基于 httpx 的原生实现。

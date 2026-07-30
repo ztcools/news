@@ -1,32 +1,63 @@
+# ==============================================================================
+# 本地开发覆盖层（docker compose 默认自动加载本文件）
+#
+# 与生产的差异：
+#   - 源码 bind mount + 热重载（后端 uvicorn --reload / 前端 next dev）
+#   - 直接暴露各服务端口，方便调试
+#   - 放宽资源上限（开发机通常比生产机宽裕）
+#   - scheduler 关闭自动定时，改由后台「立即执行」手动触发，避免开发时烧 token
+#
+# 生产部署请显式指定单文件：docker compose -f docker-compose.yml up -d
+# ==============================================================================
+
 services:
   backend:
-    dns:
-      - 8.8.8.8
-      - 1.1.1.1
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: DEBUG
+      SQL_ECHO: "false"
     volumes:
       - ./backend:/app
+      - media:/data/media
+    ports:
+      - "8000:8000"
     command: >
-      sh -c "pip install -r requirements.txt -q &&
-             alembic upgrade head &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+      sh -c "alembic upgrade head &&
+             exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1536M }
 
   worker:
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: DEBUG
+      # 开发默认不自动跑定时任务：在后台「运行记录」页手动触发
+      SCHEDULER_AUTOSTART: "false"
     volumes:
       - ./backend:/app
-    environment:
-      DATABASE_URL: postgresql+asyncpg://aiintel:aiintel@postgres:5432/aiintel
-      REDIS_URL: redis://redis:6379/0
-    command: >
-      sh -c "pip install -r requirements.txt -q &&
-             python -m app.workers.scheduler"
+      - media:/data/media
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1536M }
 
   frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_BASE: /api
+      INTERNAL_API_BASE: http://backend:8000/api
+      WATCHPACK_POLLING: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
     volumes:
       - ./frontend:/app
       - /app/node_modules
       - /app/.next
-    environment:
-      NODE_ENV: development
-      WATCHPACK_POLLING: "true"
-    command: >
-      sh -c "npm install -q && npm run dev"
+    ports:
+      - "3000:3000"
+    command: sh -c "npm install && npm run dev -- --port 3000 --hostname 0.0.0.0"
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 2048M }

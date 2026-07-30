@@ -1,81 +1,214 @@
+# ==============================================================================
+# Frontier · 全球 AI 前沿情报平台 — 生产编排
+#
+# 目标宿主机规格：2 vCPU / 4 GiB RAM / 500 Mbps
+# 每个服务都显式声明 CPU 与内存上限，总量留出 ~700 MiB 给宿主机与页缓存，
+# 避免任一服务 OOM 拖垮整机。参数经过 2C4G 场景调优，不要随意上调。
+#
+#   nginx     128 MiB   反向代理 / gzip / 静态缓存 / 限流
+#   frontend  640 MiB   Next.js standalone（SSR + ISR）
+#   backend   896 MiB   FastAPI（单 uvicorn worker，全异步）
+#   worker    768 MiB   采集与 AI 合成流水线（与 API 隔离，互不影响可用性）
+#   postgres  768 MiB   主存储（含全文检索）
+#   redis     256 MiB   缓存 / 限流 / 分布式锁
+# ==============================================================================
+
+name: frontier
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-frontier}:${POSTGRES_PASSWORD:?required}@postgres:5432/${POSTGRES_DB:-frontier}
+  REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+  APP_ENV: production
+  SECRET_KEY: ${SECRET_KEY:?required}
+  ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?required}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  MEDIA_ROOT: /data/media
+
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-aiintel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aiintel}
-      POSTGRES_DB: ${POSTGRES_DB:-aiintel}
+      POSTGRES_USER: ${POSTGRES_USER:-frontier}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:-frontier}
+      # 关闭默认的 checksum 计算以省 CPU；数据量小，收益 > 风险
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    command:
+      - postgres
+      - -c
+      - max_connections=60
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - wal_compression=on
+      - -c
+      - min_wal_size=128MB
+      - -c
+      - max_wal_size=1GB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - synchronous_commit=off
+      - -c
+      - log_min_duration_statement=2000
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aiintel} -d ${POSTGRES_DB:-aiintel}"]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-frontier} -d ${POSTGRES_DB:-frontier}"]
+      interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 768M }
+    logging: *default-logging
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - "900 1"
+      - --requirepass
+      - ${REDIS_PASSWORD:-}
     volumes:
       - redisdata:/data
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG || redis-cli ping | grep -q PONG"]
+      interval: 10s
       timeout: 5s
       retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    logging: *default-logging
 
   backend:
     build:
       context: ./backend
-    env_file: .env
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: [.env]
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aiintel}:${POSTGRES_PASSWORD:-aiintel}@postgres:5432/${POSTGRES_DB:-aiintel}
-      REDIS_URL: redis://redis:6379/0
+      <<: *backend-env
+      RUN_SCHEDULER: "false"
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    ports:
-      - "8000:8000"
-    # 启动时先跑迁移，再起 API
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    volumes:
+      - media:/data/media
+    expose: ["8000"]
+    # 迁移由 API 容器负责，worker 启动时等待迁移完成（advisory lock 保证只跑一次）
     command: >
       sh -c "alembic upgrade head &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+             exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+                  --workers 1 --loop uvloop --http httptools
+                  --proxy-headers --forwarded-allow-ips='*'
+                  --timeout-keep-alive 30 --no-access-log"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status==200 else 1)"]
+      interval: 20s
+      timeout: 6s
+      retries: 6
+      start_period: 60s
+    deploy:
+      resources:
+        limits: { cpus: "1.5", memory: 896M }
+    logging: *default-logging
 
   worker:
     build:
       context: ./backend
-    env_file: .env
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: [.env]
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aiintel}:${POSTGRES_PASSWORD:-aiintel}@postgres:5432/${POSTGRES_DB:-aiintel}
-      REDIS_URL: redis://redis:6379/0
+      <<: *backend-env
+      RUN_SCHEDULER: "true"
     depends_on:
-      backend:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      backend: { condition: service_healthy }
+    volumes:
+      - media:/data/media
     command: ["python", "-m", "app.workers.scheduler"]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 768M }
+    logging: *default-logging
 
   frontend:
     build:
       context: ./frontend
-    env_file: .env
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_NAME: ${NEXT_PUBLIC_SITE_NAME:-Frontier}
+    restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
-      INTERNAL_API_BASE_URL: http://backend:8000
+      NODE_ENV: production
+      # 浏览器侧统一走同源 /api，由 nginx 反代 → 无 CORS、无跨域 cookie 问题
+      NEXT_PUBLIC_API_BASE: /api
+      # 服务端渲染时在容器网络内直连后端
+      INTERNAL_API_BASE: http://backend:8000/api
+      NODE_OPTIONS: --max-old-space-size=448
+      NEXT_TELEMETRY_DISABLED: "1"
     depends_on:
-      backend:
-        condition: service_started
+      backend: { condition: service_healthy }
+    expose: ["3000"]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 640M }
+    logging: *default-logging
+
+  nginx:
+    build:
+      context: ./nginx
+    restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      backend: { condition: service_healthy }
+      frontend: { condition: service_started }
+    volumes:
+      - media:/var/www/media:ro
+      - nginxcache:/var/cache/nginx
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+    logging: *default-logging
 
 volumes:
   pgdata:
   redisdata:
+  media:
+  nginxcache:
