@@ -1,0 +1,34 @@
+[tool.ruff]
+# 100 而非默认 88：本项目注释以中文为主，而 ruff 按码位计宽。
+# 一行 88 码位的中文注释在等宽终端里实际占约 176 列，反而更难读。
+line-length = 100
+target-version = "py312"
+extend-exclude = ["alembic/versions", "_verify_*.py"]
+
+[tool.ruff.lint]
+select = [
+    "F",    # pyflakes：未使用导入 / 未定义名字
+    "E",    # pycodestyle 错误
+    "W",    # pycodestyle 警告
+    "I",    # isort：导入排序
+    "UP",   # pyupgrade：用上 3.12 的写法
+    "B",    # bugbear：常见陷阱
+    "ASYNC",# 异步反模式（阻塞调用混进协程）
+    "SIM",  # 可简化的写法
+]
+ignore = [
+    "B008",   # FastAPI 的 Depends() 就是要在默认值里调用
+    "SIM108", # 三元表达式并不总是比 if/else 更清楚
+    # SQLAlchemy 关系的前向引用惯例就是加引号（官方文档亦如此），
+    # 且 Mapped["X"] 与 Mapped[X] 在运行期等价，改了只是换一种风格。
+    "UP037",
+    # 生成器/装饰器用 TypeVar 比 PEP 695 语法在 SQLAlchemy 泛型上更稳。
+    "UP047",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# __init__.py 的职责就是重导出
+"app/**/__init__.py" = ["F401"]
+
+[tool.ruff.format]
+quote-style = "double"

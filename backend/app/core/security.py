@@ -13,7 +13,7 @@ import base64
 import hashlib
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 import bcrypt
@@ -57,7 +57,7 @@ def create_token(
     extra: dict[str, Any] | None = None,
 ) -> tuple[str, datetime]:
     """返回 (token, 过期时间)。"""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     ttl = (
         timedelta(minutes=settings.access_token_ttl_minutes)
         if token_type == "access"
@@ -106,7 +106,7 @@ async def revoke_token(payload: dict[str, Any]) -> None:
     exp = payload.get("exp")
     if not jti or not exp:
         return
-    ttl = int(exp - datetime.now(timezone.utc).timestamp())
+    ttl = int(exp - datetime.now(UTC).timestamp())
     if ttl <= 0:
         return
     try:

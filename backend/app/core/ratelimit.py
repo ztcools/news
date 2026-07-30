@@ -10,6 +10,7 @@ nginx 已按 IP 做了粗粒度限流；这一层负责 nginx 看不到的语义
 
 from __future__ import annotations
 
+import contextlib
 import logging
 
 from fastapi import Request
@@ -98,7 +99,6 @@ async def record_login_failure(username: str) -> int:
 
 
 async def clear_login_failures(username: str) -> None:
-    try:
+    # 清不掉也无所谓：计数键本身带 TTL，最坏是锁定多持续一个窗口
+    with contextlib.suppress(Exception):
         await get_redis().delete(_fail_key(username))
-    except Exception:
-        pass

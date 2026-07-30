@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import redis.asyncio as aioredis
 from redis.asyncio.client import Redis
@@ -101,7 +101,8 @@ async def distributed_lock(
         yield acquired
     finally:
         if acquired:
-            try:
+            # 释放失败也不抛：锁本身带 TTL，最坏是等它自然过期
+            with suppress(Exception):
                 # 只删自己持有的锁，避免误删已超时后被他人重新获取的锁
                 await get_redis().eval(
                     "if redis.call('get', KEYS[1]) == ARGV[1] "
@@ -110,5 +111,3 @@ async def distributed_lock(
                     key,
                     token,
                 )
-            except Exception:
-                pass

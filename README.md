@@ -93,7 +93,9 @@ backend/
   app/
     core/          config / database / redis / crypto / security / cache / ratelimit / text
     models/        base(枚举) · config · content · registry · ops · user
+    llm/           types · base · json_utils · router + providers/(三种协议)
   alembic/         env.py + versions/0001_init_schema.py
+  pyproject.toml   ruff 规则（line-length 100，中文注释按码位计宽）
 frontend/          Next.js 15 App Router
 nginx/             nginx.conf + conf.d/
 docker-compose.yml
@@ -109,6 +111,8 @@ deploy.sh
 | `core/security.py` | 双 token JWT + bcrypt（SHA-256 预散列绕开 72 字节截断） |
 | `core/text.py` | 去重指纹、原创度闸门、URL 归一 —— 产品定位的技术兜底 |
 | `models/config.py` | `Setting` 与 `AgentConfig`：后台可配的一切 |
+| `llm/router.py` | 按角色路由 + 故障转移 + 熔断 + 用量记账 + 无 Key 降级 |
+| `llm/json_utils.py` | 从模型的脏输出里救回 JSON，省掉一次重试的成本 |
 
 ### 配置边界
 
@@ -151,7 +155,74 @@ LLM 网关、API Key、各类阈值、每日条数上限、提示词、信息源
 
 ---
 
-## 六、踩过并已修掉的坑
+## 六、LLM 网关层
+
+用户的原始约束是「暂时没有 Key，先预留接口，后台可配」。这一条决定了
+整层的形态：provider、base_url、model、Key 全部**运行期**从库里读，
+可热切换，且没有 Key 时平台照常运行。
+
+### 一次调用的生命周期
+
+```
+complete(role, messages)
+  ├─ 查 agent_configs：role 匹配 + enabled + 未熔断，按 priority 升序
+  ├─ 逐个尝试
+  │    成功        → 记账（last_ok_at / 清零失败计数 / 累加 token）后返回
+  │    可重试失败   → 原地退避重试 1 次，仍失败则换下一个 Agent
+  │    不可重试失败 → 不重试，直接换下一个
+  ├─ 全部失败      → 抛最后一个错误
+  └─ 一个都没有    → 抛 LLMNotConfiguredError（**预期状态**，非故障）
+```
+
+最后一条是整层存在的理由：流水线捕获 `LLMNotConfiguredError` 后降级为
+「只采集 + 只预筛」——采集、去重、入库照常工作，只是不产出成稿。
+后台填入 Key 之后自动恢复，不需要重启。
+
+### 三个值得说明的决定
+
+**为什么 401 也要换下一个 Agent。** `retryable=False` 的语义是
+「同一个 Agent 重试无意义」，不是「整体放弃」。401 对这个网关是终局，
+但下一个网关的 Key 是独立的，完全可能是好的。
+
+**为什么可重试错误要在同一个 Agent 上先原地重试。** 绝大多数用户只会配
+**一条** Agent，此时「换下一个」无处可换，一次偶发 429 就会让这条稿子
+直接废掉。同一网关稍等再试的成功率相当高，而不重试的代价是内容缺失。
+网关返回 `Retry-After` 时以网关为准（它比我们清楚配额何时恢复），
+但超过 20 秒就不等了——照做 `Retry-After: 3600` 等于挂死流水线。
+另设跨 Agent 的总尝试上限 5 次，防止「4 条 Agent 全挂 × 每条重试」
+把单次调用拖成几分钟，连带拖垮整条流水线的时间预算。
+
+**为什么内部重试只记一次失败。** `consecutive_failures` 的语义是
+「连续失败的**调用**次数」，熔断阈值 5 是按这个语义定的。若按尝试次数
+累加，2.5 次调用就会触发熔断，与后台展示的含义不符。
+
+### 已验证项（125 项断言，全通过）
+
+用 `httpx.MockTransport` 假冒三种网关 + 真实 Postgres 跑路由与记账：
+
+- **三种协议的请求构造**：OpenAI 的 `response_format`、Anthropic 的
+  `system` 抽顶层 + `x-api-key` + `anthropic-version`、Gemini 的
+  模型名进 URL + `systemInstruction` + `responseMimeType`
+- **响应解析**：Anthropic 的 content 分片只取 `type=="text"`（开了联网
+  检索时数组里会混入 `server_tool_use`，拼进正文会污染稿件）；
+  OpenAI 的 `content` 为 null 时回退 `reasoning_content`（推理模型）
+- **`base_url` 容错**：用户把完整 endpoint 填进去也能识别
+- **9 类 HTTP 错误码 → retryable 的映射**，以及 200 但返回 HTML
+  （中转网关被套风控页）、200 但结构不符协议、Gemini 安全策略拦截
+- **故障转移**：p10 失败 → 重试 → 转 p20 成功，p30 全程未被调用
+- **熔断**：连续失败 5 次移出候选；成功一次即解除并清空 `last_error`
+- **计数并发安全**：用 SQL 表达式自增而非读改写
+- **无 Key 的自建网关**（vLLM / Ollama）不被误判为坏配置
+- **密文损坏**（SECRET_KEY 轮换后）的 Agent 被跳过并写入可读错误
+- **`json_utils`** 对 11 种脏输出的救回：围栏、前后寒暄、尾随逗号、
+  正文内含 `}`、全角引号；且确认修复顺序不会破坏正文里的中文引号
+- **截断专门报错**：`finish_reason=length` 时报「被 max_tokens 截断，
+  请调大该 Agent 的 max_tokens」，而不是含糊的「JSON 无效」——后者会让
+  人去改提示词，而真正该改的是后台里那个数字
+
+---
+
+## 七、踩过并已修掉的坑
 
 记录在此，因为这几个都属于「不实测就一定会在生产炸」的类型：
 
@@ -186,7 +257,7 @@ LLM 网关、API Key、各类阈值、每日条数上限、提示词、信息源
 
 ---
 
-## 七、运行
+## 八、运行
 
 ### 本地开发
 
@@ -207,10 +278,11 @@ bash deploy.sh            # 校验 .env、检查 swap、等待健康检查、打
 
 ---
 
-## 八、开发约定
+## 九、开发约定
 
 - 源码内不出现任何硬编码凭据，全部走环境变量或加密入库
 - 提交遵循 Conventional Commits，每完成一步即提交
 - 模型有变更时必须跑一次 autogenerate 确认零漂移
 - 手工 DDL 索引必须在 `alembic/env.py` 的 `include_object()` 登记
 - 不写 mock / 占位文件；接口预留通过「可配置 + 可降级」实现，而非空实现
+- 提交前 `ruff check app` 必须为 All checks passed（配置见 `backend/pyproject.toml`）

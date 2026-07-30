@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from collections.abc import Awaitable, Callable
@@ -46,10 +47,9 @@ async def cache_get(name: str) -> Any | None:
 
 
 async def cache_set(name: str, value: Any, ttl: int = TTL_FEED) -> None:
-    try:
+    # 缓存写失败不影响主流程：Redis 挂了应该退化为「每次都算」，而不是整站 500
+    with contextlib.suppress(Exception):
         await get_redis().setex(_key(name), ttl, json.dumps(value, ensure_ascii=False, default=str))
-    except Exception:
-        pass  # 缓存写失败不影响主流程
 
 
 async def cached(

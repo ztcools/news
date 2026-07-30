@@ -226,7 +226,8 @@ class Tag(TimestampMixin, Base):
     slug: Mapped[str] = mapped_column(String(96), unique=True, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(96), nullable=False)
     name_zh: Mapped[str | None] = mapped_column(String(96), nullable=True)
-    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="tech")  # tech|topic|company
+    # tech | topic | company
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="tech")
     story_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
 
     stories: Mapped[list["Story"]] = relationship(secondary=story_tags, back_populates="tags")

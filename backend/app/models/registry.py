@@ -63,7 +63,9 @@ class ModelRelease(TimestampMixin, Base):
     max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     knowledge_cutoff: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
-    is_open_weights: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    is_open_weights: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, index=True
+    )
     license: Mapped[str | None] = mapped_column(String(96), nullable=True)
     # 是否支持工具调用 / 推理模式等能力标记
     capabilities: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
@@ -94,7 +96,9 @@ class ModelPrice(TimestampMixin, Base):
 
     __tablename__ = "model_prices"
     __table_args__ = (
-        UniqueConstraint("model_release_id", "tier", "effective_date", name="uq_price_model_tier_date"),
+        UniqueConstraint(
+            "model_release_id", "tier", "effective_date", name="uq_price_model_tier_date"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

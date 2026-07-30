@@ -33,7 +33,9 @@ class User(TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
 
     display_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    role: Mapped[str] = mapped_column(String(16), nullable=False, default=UserRole.READER, index=True)
+    role: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=UserRole.READER, index=True
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     # 阅读偏好：默认语言（zh | en）

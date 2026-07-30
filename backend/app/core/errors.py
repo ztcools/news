@@ -121,7 +121,12 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
-        mapping = {401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed"}
+        mapping = {
+            401: "unauthorized",
+            403: "forbidden",
+            404: "not_found",
+            405: "method_not_allowed",
+        }
         return JSONResponse(
             status_code=exc.status_code,
             content=_body(mapping.get(exc.status_code, "http_error"), str(exc.detail)),
