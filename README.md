@@ -95,6 +95,7 @@ backend/
     models/        base(枚举) · config · content · registry · ops · user
     llm/           types · base · json_utils · router + providers/(三种协议)
     connectors/    types · base · feed · x(四后端) · rss · github · community · web_search
+    pipeline/      prefilter · collect · triage · cluster · synthesize · runner
     services/      settings(运行时配置：库里改完即生效)
   alembic/         env.py + versions/0001_init_schema.py
   pyproject.toml   ruff 规则（line-length 100，中文注释按码位计宽）
@@ -120,6 +121,10 @@ deploy.sh
 | `connectors/base.py` | 共享 httpx 连接池、采集上下文快照、HTTP 状态码归类 |
 | `connectors/x.py` | X 四后端（官方 / 中转 / RSSHub / Nitter）依次降级 |
 | `connectors/feed.py` | RSS/Atom 解析，被 rss、RSSHub、Nitter 三处复用 |
+| `pipeline/prefilter.py` | 纯规则层：形式垃圾在花 token 之前就丢掉 |
+| `pipeline/cluster.py` | 同一件事的多源归并——「整合而非搬运」的落地处 |
+| `pipeline/synthesize.py` | 双语成稿 + 原创度闸门 + 图片白名单 |
+| `pipeline/runner.py` | 编排、分布式互斥、三态留痕（部分成功不回滚） |
 
 ### 配置边界
 
@@ -298,7 +303,118 @@ X 这条源就真的能取到数据；将来拿到官方 Key，只是在后台�
 
 ---
 
-## 八、踩过并已修掉的坑
+## 八、内容流水线
+
+五个阶段，前后通过数据库的 `raw_items.stage` 字段交接，不在内存里传对象——
+任一阶段失败都不丢前面的成果：采集完就落库了，甄别明天补上也行。
+
+```
+collect      抓取 → 规则预筛 → 四道去重       → raw_items(stage=new)
+triage       LLM 逐条判断信息增量             → triaged / rejected
+cluster      同一件事的多源归并（不落库）      → 候选选题
+synthesize   双语原创成稿 + 原创度闸门        → stories(review / published)
+runner       编排、互斥、留痕
+```
+
+### 为什么甄别与聚类要分开
+
+`prefilter` 只做规则层，不碰数据库、不判断「是不是 AI 相关」——形式上的垃圾
+（无标题、超窗、黑名单域名、抽奖话术、只有链接和 @）用正则挡掉就够，
+语义判断留给 `triage`。而 `cluster` 反过来**完全不用 LLM**：
+「这两条是不是同一件事」在拿到甄别抽出的实体（模型名、公司名）之后，
+靠字面相似度已经足够准，而这类判断要做 O(n²) 次，每次问模型是纯粹浪费。
+
+聚类的产出直接决定成稿质量，这是「整合而非搬运」落地的地方：
+
+| 输入 | 能写出的东西 |
+|------|-------------|
+| 单条素材 | 只能写成「某账号说了什么」 |
+| 多条素材 | 官方怎么说、评测怎么跑、社区怎么反应 |
+
+因此第一信源按 `tier` 升序选，**媒体转载永远不做第一信源**；
+同一件事跨天被二次跟进时，先和 7 天窗口内已有的 Story 比一遍
+（比标题，也比 `facts.entities`），避免第二天再写一篇几乎一样的稿。
+
+### 四道去重，从便宜到贵
+
+| 层 | 判据 | 代价 |
+|----|------|------|
+| 批内重复 | 指纹比较 | 不查库 |
+| 源内重复 | `ON CONFLICT DO NOTHING` | 交给唯一约束 |
+| 跨源同链接 | `canonical_url` / `content_hash` 批量查询 | 一次查询 |
+| 跨源洗稿 | simhash 汉明距离召回 → rapidfuzz 判定 | 候选集读进内存 |
+
+最后一道两侧**必须用同一个文本构造**（标题 + 片段前 400 字）。
+入库时的 simhash 算的是「标题 + 片段」，候选集这边若只取标题，
+rapidfuzz 就在拿「标题 + 片段」比「标题」——同一条洗稿稿的相似度
+会从 91 掉到 54，直接掉到阈值以下。这个 bug 在验证时抓到过一次。
+
+### 原创度闸门
+
+成稿与每条来源都测一次「最长连续照抄片段占成稿长度的比例」
+（`overlap_ratio`，`_MIN_COPIED_RUN=40`），取最大值。超过
+`originality_max_overlap`（默认 0.18）就把上一版和红线一起交回模型重写；
+重写后仍超线，则打 flag 转人工复核——**`auto_publish` 压不过 flag**。
+
+阈值走 `ctx.real()` 而不是 `ctx.number()`。0.18 经 `int(float(...))`
+会变成 0，等于把版权红线静默关掉，是最危险的那种失效方式。
+
+图片只从素材提供的 URL 白名单里取，模型给出的不在白名单内的一律丢弃：
+模型编 URL 的概率不低，而错误的图片链接是对外可见的事故。
+
+### 没有 API Key 时会发生什么
+
+`triage` 与 `synthesize` 都**不放行**：记 `skipped`，素材留在当前 stage，
+后台配好 Key 之后下一轮自然补上。让未经甄别的素材直接成稿，
+等于把「整合而非搬运」的底线交给运气。`collect` 与 `cluster` 不需要 Key，
+照常工作，所以后台一开始就能看到「今天抓到了什么、会写哪几篇」。
+
+### 三处刻意的取舍
+
+1. **抓取并发，写库串行**。60 个连接里 API 与 worker 各占 5+10，
+   同时开十几个会话写几十行数据没有收益，只会把连接池顶满。
+   抓取是秒级、写入是毫秒级，并发慢的那部分就够了。
+2. **LLM 调用放在事务之外**。一次甄别要跑十几秒，开着事务等它会让连接
+   长期 `idle in transaction`。「不会有两个进程审同一批」由 runner 的
+   分布式锁保证，不靠行锁——行锁的代价正是那个长事务。
+3. **关联表直接 upsert**。`story.companies.append(...)` 是延迟加载集合，
+   在 async 会话里一触发隐式 IO 就是 `MissingGreenlet`，改成对
+   `story_companies` / `story_tags` 直接 `pg_insert(...).on_conflict_do_nothing()`。
+
+### 已验证项（170 项断言，全通过）
+
+真实 Postgres + `httpx.MockTransport` 假冒上游 + 桩 router 假冒 LLM，
+Redis 故意指向不可用端口以验降级：
+
+- **预筛（19 项）**：六条判死规则各自命中、短标题有正文要放行、
+  子域也命中黑名单、层级 > 互动 > 密度的打分次序、互动量提分有上限、
+  批内同链接与批内洗稿两种去重
+- **采集（22 项）**：五抓三入库（1 条规则丢弃 + 1 条跨源重复）、
+  `utm_*` 参数在 `canonical_url` 里被剥掉、洗稿改写被近重复拦下、
+  未到 `next_fetch_at` 一个源都不选、`force` 重抓全判重、当日额度
+  用尽整轮跳过 / 只剩 2 条则截断、404 源标红并退避 ≥2×、
+  未知连接器直接退到 8× 且错误可读、`tier` 小的源排在前面
+- **甄别（24 项）**：阈值两侧的 stage 迁移、判死原因写明阈值、
+  `lang` 由模型补上、模型漏答累加 `attempts` 两轮后判死、
+  `JSONParseError` 不炸穿整轮且素材留在 `new`、无 Agent 时
+  `skipped` 且素材不动、`batch_size=2` 时 5 条分 3 批送审
+- **聚类（20 项）**：同一件事跨源合并、媒体不做第一信源、实体合并去重、
+  公司按别名挂上且 `metadata` 不会命中 `Meta`、**聚类不改 stage**、
+  已写过的选题被剔除、当日上限扣掉今天已发的稿
+- **撰稿（59 项）**：幻觉图片 URL 被剔除、hero 图取自白名单、
+  facts 三类落库、`facts.entities` 供跨轮去重、主/辅来源角色与
+  原始链接留痕、素材转 `used` 并回指 story、标签与公司计数、
+  照抄触发重写且重写请求带上上一版与红线、重写后仍超线不发布、
+  重写达标后发布、正文过短 / 缺中文标题 / 缺一句话总结均转人工、
+  小数阈值不会被整数化、slug 冲突不撞车、一篇写崩不落半篇稿
+  且素材仍是 `triaged`
+- **编排（26 项）**：`run_full` 四阶段留痕与 token 汇总、`pipeline_runs`
+  落库、并发触发时一方记 `skipped` 而非 failed 且不会写出两篇、
+  单阶段入口各自的状态三态、Redis 不可用时缓存失效只记日志不抛
+
+---
+
+## 九、踩过并已修掉的坑
 
 记录在此，因为这几个都属于「不实测就一定会在生产炸」的类型：
 
@@ -349,9 +465,30 @@ X 这条源就真的能取到数据；将来拿到官方 Key，只是在后台�
    一批空条目。补上 `_looks_like_tweets()`：数组元素必须同时具备
    id 与文本字段才算推文数组。
 
+9. **同名函数把子模块盖掉，四个入口全废**。包的 `__init__.py` 里
+   `from app.pipeline.collect import collect` 会把 `app.pipeline.collect`
+   这个**模块属性**改写成函数，此后 runner 里的
+   `from app.pipeline import collect as collect_stage` 拿到的是函数，
+   `collect_stage.collect(...)` 报 `AttributeError` ——而且是运行时才报，
+   lint 与类型检查都看不出来，四个流水线入口无一能跑。
+   两头都修：runner 一律写全路径 `from app.pipeline.collect import collect`，
+   `__init__.py` 不再导出这三个与子模块撞名的函数。
+
+10. **`gather` 里抛错的异常类型猜错了**。连接器被改名而库里还留着旧源时，
+    `get_connector()` 抛的是 `ConnectorNotConfigured` 而不是 `KeyError`，
+    而这行代码在 `asyncio.gather` 的协程里——一条脏数据会带走同一轮
+    所有源的抓取结果。改成捕获实际类型并退到 8× 退避。
+
+11. **近重复检测在比较两种不同的文本**。入库时 simhash 算的是
+    「标题 + 片段」，而候选集查询只取了标题，于是 rapidfuzz 拿
+    「标题 + 片段」去比「标题」。实测同一条洗稿稿的相似度从 91.5 掉到
+    54.1、汉明距离从 9 涨到 26，双双落在阈值外侧——这一层退化成
+    「标题也几乎一样才拦得住」，而那种情况前面两道便宜的指纹本来就拦住了。
+    抽出 `_dedupe_text()` 让两侧共用同一个构造，片段在 SQL 里截断。
+
 ---
 
-## 九、运行
+## 十、运行
 
 ### 本地开发
 
@@ -372,7 +509,7 @@ bash deploy.sh            # 校验 .env、检查 swap、等待健康检查、打
 
 ---
 
-## 十、开发约定
+## 十一、开发约定
 
 - 源码内不出现任何硬编码凭据，全部走环境变量或加密入库
 - 提交遵循 Conventional Commits，每完成一步即提交

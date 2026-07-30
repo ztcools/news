@@ -112,6 +112,18 @@ class ConnectorContext:
         except (TypeError, ValueError):
             return default
 
+    def real(self, key: str, default: float = 0.0) -> float:
+        """小数配置项。
+
+        必须与 `number()` 分开：originality_max_overlap 这类阈值本身就是
+        0-1 的小数，走 `number()` 会被 int() 截成 0，等于把原创度红线
+        彻底关掉——而且是静默关掉，最危险的那种失效方式。
+        """
+        try:
+            return float(self.raw(key, default))
+        except (TypeError, ValueError):
+            return default
+
     def flag(self, key: str, default: bool = False) -> bool:
         value = self.raw(key, default)
         if isinstance(value, str):
