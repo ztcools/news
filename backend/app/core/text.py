@@ -30,7 +30,15 @@ _TRACKING_PARAMS = {
 }
 
 _WS_RE = re.compile(r"\s+")
-_TAG_RE = re.compile(r"<[^>]+>")
+_TAG_RE = re.compile(r"<\s*/?\s*([a-zA-Z][a-zA-Z0-9]*)[^>]*>")
+#: 行内标签删掉即可；块级标签要换成空格，否则相邻两段会被粘成一个词。
+#: 不区分的话 "<b>GPT-5</b>." 会变成 "GPT-5 ." —— 这段文本要喂给 LLM 做
+#: 甄别与撰稿，标点前的空格会让模型误判句子边界。
+_INLINE_TAGS = frozenset({
+    "a", "b", "i", "u", "s", "em", "strong", "code", "span", "small", "sub", "sup",
+    "mark", "abbr", "cite", "q", "kbd", "samp", "var", "del", "ins", "time", "font",
+    "tt", "big", "label",
+})
 _SCRIPT_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
 _SLUG_STRIP_RE = re.compile(r"[^a-z0-9一-鿿]+")
 _URL_IN_TEXT_RE = re.compile(r"https?://\S+")
@@ -86,7 +94,9 @@ def strip_html(raw: str | None) -> str:
         return ""
     text = _SCRIPT_RE.sub(" ", raw)
     text = re.sub(r"<br\s*/?>|</p>|</div>|</li>", "\n", text, flags=re.IGNORECASE)
-    text = _TAG_RE.sub(" ", text)
+    text = _TAG_RE.sub(
+        lambda m: "" if m.group(1).lower() in _INLINE_TAGS else " ", text
+    )
     text = html.unescape(text)
     lines = [_WS_RE.sub(" ", ln).strip() for ln in text.split("\n")]
     return "\n".join(ln for ln in lines if ln)

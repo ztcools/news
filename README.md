@@ -94,6 +94,8 @@ backend/
     core/          config / database / redis / crypto / security / cache / ratelimit / text
     models/        base(枚举) · config · content · registry · ops · user
     llm/           types · base · json_utils · router + providers/(三种协议)
+    connectors/    types · base · feed · x(四后端) · rss · github · community · web_search
+    services/      settings(运行时配置：库里改完即生效)
   alembic/         env.py + versions/0001_init_schema.py
   pyproject.toml   ruff 规则（line-length 100，中文注释按码位计宽）
 frontend/          Next.js 15 App Router
@@ -113,6 +115,11 @@ deploy.sh
 | `models/config.py` | `Setting` 与 `AgentConfig`：后台可配的一切 |
 | `llm/router.py` | 按角色路由 + 故障转移 + 熔断 + 用量记账 + 无 Key 降级 |
 | `llm/json_utils.py` | 从模型的脏输出里救回 JSON，省掉一次重试的成本 |
+| `services/settings.py` | 运行时配置读写，secret 加密入库、明文不进 Redis |
+| `connectors/types.py` | `FetchedItem` 数据契约 + 按 `retryable` 分层的错误模型 |
+| `connectors/base.py` | 共享 httpx 连接池、采集上下文快照、HTTP 状态码归类 |
+| `connectors/x.py` | X 四后端（官方 / 中转 / RSSHub / Nitter）依次降级 |
+| `connectors/feed.py` | RSS/Atom 解析，被 rss、RSSHub、Nitter 三处复用 |
 
 ### 配置边界
 
@@ -222,7 +229,76 @@ complete(role, messages)
 
 ---
 
-## 七、踩过并已修掉的坑
+## 七、连接器层
+
+八个连接器，全部实现同一个 `BaseConnector.fetch(config, ctx)` 契约，
+产出统一的 `FetchedItem`。后台「新增数据源」的表单由
+`describe_connectors()` 动态生成，前端不硬编码任何一种源的字段。
+
+| 连接器 | 需要凭据 | 承担什么 |
+|--------|----------|----------|
+| `x_timeline` / `x_search` | **不需要**（见下） | 一手信源：官方账号发声与话题热度 |
+| `rss` | 不需要 | 各公司官方博客/新闻页 |
+| `github_release` | 可选 Token | 「新版本发布」最硬、最早、最结构化的信号 |
+| `github_trending` | 不需要 | 独立开发者正在造什么（vibe coding 类草根热点） |
+| `hackernews` | 不需要 | 开发者对发布的真实反应 |
+| `reddit` | 不需要 | r/LocalLLaMA 这类垂直社区的实测结论 |
+| `web_search` | 需要 researcher 角色 | 中文社区与长文分析，没有统一 RSS 的那部分 |
+
+### 「暂时没有 Key」是怎么落地的
+
+要求里说 Agent 还没有 API Key，先把接口预留好。这里没有写空实现——
+X 连接器有**四条腿**，按后台配置的 `x_backend_order` 依次尝试：
+
+```
+official (需 Bearer Token)  →  relay (第三方中转)  →  RSSHub  →  Nitter
+```
+
+前两条未配置就跳过（不发任何请求），后两条**零凭据**。所以从第一天起
+X 这条源就真的能取到数据；将来拿到官方 Key，只是在后台填一个字段，
+不需要改一行代码。每条腿失败的原因会拼进最终异常，后台能看到
+「official：未配置；rsshub：上游限流（429）；nitter：所有实例均不可用」
+这样的完整链路，而不是一句「抓取失败」。
+
+第三方中转 API 的响应形态各家都不一样（扁平数组、`data.tweets` 包裹、
+`result.timeline.instructions.entries` 深嵌套），且这类服务生命周期短、
+字段常变。因此没有为每家写适配类，而是用别名表 + 有界深度探测：
+`_find_tweet_list()` 逐层找数组，并用 `_looks_like_tweets()` 校验
+「这个数组里装的确实是推文」——否则会抓到用户列表或光标标记，
+解析出一批空条目，比直接失败更难排查。
+
+### 两条贯穿整层的硬约束
+
+1. **只存摘要与图片 URL**。`FetchedItem.to_raw_values()` 按配置截断正文，
+   图片只收 URL 不下载（前端经 `/api/media/proxy` 回源）。RawItem 永不
+   对外展示，只作为甄别与成稿的输入。
+2. **失败必须抛异常，不能返回空列表**。二者混淆的后果是数据源健康度
+   永远显示正常——`feed.py` 里那个 Cloudflare 验证页的坑正是这么来的。
+
+### 已验证项（190 项断言，全通过）
+
+四个测试脚本，`httpx.MockTransport` 假冒上游 + 真实 Postgres/Redis：
+
+- **feed（36 项）**：容器时区设为 `Asia/Shanghai` 跑，确认 `pubDate`
+  按 UTC 解读不漂移；`<b>GPT-5</b>.` 不会被剥成 `GPT-5 .`；缺 `pubDate`
+  的官博条目不被丢弃；HTML 冒充 feed 时抛错而非返回空
+- **X（53 项）**：四条腿各自的解析、三种中转形态、三种鉴权方式
+  （`bearer` / `x-api-key` / query）、完整降级链（零凭据也拿到数据、
+  未配置的腿一次请求都不发、Nitter 死实例被跳过活实例接上）、
+  handle→id 缓存命中、镜像链接还原成 `x.com`、5 类 HTTP 错误的归类
+  与重试次数、无互动数据的条目不被互动阈值误杀
+- **各源（56 项）**：GitHub 草稿版本跳过 / 同日重复抓取得到同一
+  `external_id` / 页面改版抛错、HN 关键词走按时间序接口且讨论链接与
+  原文链接分开保留、Reddit 置顶与 NSFW 与低赞三重过滤、注册表自描述完整
+- **配置与检索（45 项）**：secret 入库是密文、`load_all` 不解密、
+  **Redis 缓存里不出现明文**、提交空串视为「未修改」不清掉已有 Key、
+  数字项存成文字时回落默认值而不是崩、`researcher` 未配置时
+  web_search 静默降级、模型编造的无链接条目被丢弃、同一文章的不同
+  URL 形态被去重
+
+---
+
+## 八、踩过并已修掉的坑
 
 记录在此，因为这几个都属于「不实测就一定会在生产炸」的类型：
 
@@ -255,9 +331,27 @@ complete(role, messages)
    `started_at` 等属于「行诞生即成立」的时间，却要求调用方每次显式填写。
    统一加上 `server_default=now()`，消除一整类连接器漏填导致的插入失败。
 
+6. **抓取失败被伪装成「今天没有新内容」**。Cloudflare 验证页能被
+   feedparser 当作松散 XML 解析成功，`bozo` 为假、`entries` 为空，
+   于是硬失败与「上游确实没更新」完全无法区分——数据源健康度会永远
+   显示正常，没人知道这个源已经死了几周。改为用 `parsed["version"]`
+   判定「这到底是不是一份 feed」：认出来了才有值（`rss20` / `atom10`），
+   拿到验证页则是空字符串。
+
+7. **`strip_html` 在标点前插空格**。原实现把所有标签一律换成空格，
+   `<b>GPT-5</b>.` 变成 `GPT-5 .`。这段文本是 LLM 甄别与撰稿的输入，
+   标点前的空格会让模型误判句子边界。改为区分行内标签（删掉）与
+   块级标签（换空格）——不区分的话相邻两段又会被粘成一个词。
+
+8. **盲目探测 JSON 结构会抓到错误的数组**。第三方中转的响应嵌套深度
+   不一，探测深度设成 3 时 `result.timeline.instructions.entries`
+   找不到；放宽深度后又会命中用户列表、媒体列表、光标标记，解析出
+   一批空条目。补上 `_looks_like_tweets()`：数组元素必须同时具备
+   id 与文本字段才算推文数组。
+
 ---
 
-## 八、运行
+## 九、运行
 
 ### 本地开发
 
@@ -278,7 +372,7 @@ bash deploy.sh            # 校验 .env、检查 swap、等待健康检查、打
 
 ---
 
-## 九、开发约定
+## 十、开发约定
 
 - 源码内不出现任何硬编码凭据，全部走环境变量或加密入库
 - 提交遵循 Conventional Commits，每完成一步即提交
